@@ -75,9 +75,9 @@ select{min-height:48px;border-radius:12px;background:var(--bg2);color:var(--ink)
 .note{font-size:14px;color:var(--dim);margin-top:18px}
 @media(max-width:600px){.tiles{gap:8px}.tile{min-height:72px;padding:12px;gap:10px}.tile svg{width:26px;height:26px}.tile .n{font-size:22px}.row.sp>button{flex:1 1 100%}#qr{padding:8px}main{padding:14px 10px 32px}.chip{padding:6px 12px;font-size:15px}}
 </style>
-<main><div id="app" class="panel center"><p class="big">Loading the game…</p></div></main>
+<main><div id="app" class="panel center"><p class="big">Loading the game…</p></div><p id="ver" class="note center" style="opacity:.5"></p></main>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
@@ -123,13 +123,19 @@ const pts=(t,d)=>Math.round(1000*(1-Math.min(t,d)/d/2));
 
 document.getElementById('bulbs').innerHTML=Array.from({length:16},(_,i)=>{const x=12+i*25,y=4+14*Math.abs(Math.sin((x/50)*Math.PI))*0.9;const c=['#f2c14e','#ffffff','#4fc1c6','#f2c14e'][i%4];return `<circle cx="${x}" cy="${y+4}" r="4.5" fill="${c}"/>`}).join('');
 
-let mode='menu',ticker=null,peer=null,conn=null,PIN='';
-const conns=new Map();
+let mode='menu',ticker=null,cli=null,PIN='',T='';
 const H={ph:'lobby',qi:-1,qStart:0,dur:20000,pl:new Map(),ans:new Map(),res:{},cnt:[0,0,0,0]};
 const P={name:'',peer:null,st:null,deadline:0,picked:null,joined:false,pickedQi:-1};
 const S={qi:0,score:0,picked:null,deadline:0};
-const PFX='xmas-trivia-ang-';
-const POPT={debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}]}};
+const BROKERS=window.__BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const TOP='angelyn-xmas-trivia/v3/';
+function connectBroker(i){return new Promise((ok,no)=>{
+  if(!window.mqtt){no('lib');return}
+  const c=mqtt.connect(BROKERS[i],{connectTimeout:8000,reconnectPeriod:2000,clean:true,clientId:'xt'+Math.random().toString(36).slice(2,10)});
+  const to=setTimeout(()=>{c.end(true);no('timeout')},9000);
+  c.once('connect',()=>{clearTimeout(to);ok(c)});
+});}
+const brokerOf=pin=>(+pin[0]>=5?1:0);
 try{P.name=localStorage.getItem('xt-name')||''}catch(e){}
 try{P.peer=sessionStorage.getItem('xt-id')||Math.random().toString(36).slice(2,12);sessionStorage.setItem('xt-id',P.peer)}catch(e){P.peer=Math.random().toString(36).slice(2,12)}
 const hashPin=(location.hash.match(/\d{6}/)||[''])[0];
@@ -144,7 +150,7 @@ function hostState(){
   return {ph:H.ph,qi:H.qi,left,dur:H.dur,n:Q.length,full:H.pl.size>=MAX,
     pl:ranked().map(([p,v])=>[p,v.n,v.s]),cnt:showRes?H.cnt:null,res:showRes?H.res:null};
 }
-function bc(){if(mode!=='host')return;const st=hostState();for(const c of conns.values()){try{if(c.open)c.send({t:'state',st})}catch(e){}}}
+function bc(){if(mode!=='host'||!cli)return;const st=hostState();st.ts=Date.now();cli.publish(T+'/state',JSON.stringify(st),{retain:true,qos:0})}
 function startQ(i){
   H.qi=i;H.ph='question';H.ans.clear();H.res={};H.qStart=Date.now();bc();renderHost();
   clearTick();ticker=setInterval(()=>{const left=H.dur-(Date.now()-H.qStart);setTimer(left,H.dur);if(left<=0)reveal()},250);
@@ -162,13 +168,13 @@ function nextStep(){
   if(H.ph==='board'){startQ(H.qi+1)}
 }
 function resetGame(){clearTick();H.ph='lobby';H.qi=-1;H.ans.clear();H.res={};for(const v of H.pl.values())v.s=0;bc();renderHost()}
-function hostMsg(c,m){
-  if(!m||typeof m!=='object')return;
-  const id=typeof m.id==='string'?m.id.slice(0,24):c.peer;
+function hostMsg(m){
+  if(!m||typeof m!=='object'||typeof m.id!=='string')return;
+  const id=m.id.slice(0,24);
   if(m.t==='join'){
     const n=typeof m.n==='string'?m.n.trim().slice(0,16):'';if(!n)return;
-    if(!H.pl.has(id)){if(H.pl.size>=MAX){c.send({t:'full'});return}H.pl.set(id,{n,s:0})}else H.pl.get(id).n=n;
-    conns.set(id,c);bc();if(H.ph!=='question')renderHost();else upAns();return;
+    if(!H.pl.has(id)){if(H.pl.size>=MAX){bc();return}H.pl.set(id,{n,s:0})}else H.pl.get(id).n=n;
+    bc();if(H.ph!=='question')renderHost();else upAns();return;
   }
   if(m.t==='ans'&&H.ph==='question'&&m.qi===H.qi&&[0,1,2,3].includes(m.c)&&H.pl.has(id)&&!H.ans.has(id)){
     H.ans.set(id,{c:m.c,t:Date.now()-H.qStart});upAns();if(H.ans.size>=H.pl.size)reveal();
@@ -177,25 +183,27 @@ function hostMsg(c,m){
 function upAns(){const el=document.getElementById('ac');if(el)el.textContent=`${H.ans.size} / ${H.pl.size} answered`}
 let wl=null;
 async function keepAwake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='host'){keepAwake();if(peer&&peer.disconnected){try{peer.reconnect()}catch(e){}}bc()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='host'){keepAwake();if(cli&&!cli.connected){try{cli.reconnect()}catch(e){}}bc()}});
 function invite(btn){
   const url=location.href.split('#')[0]+'#'+PIN;
   const txt='Join our Christmas Trivia! Game PIN '+PIN;
   if(navigator.share){navigator.share({title:'Christmas Trivia Live',text:txt,url}).catch(()=>{});return}
   navigator.clipboard?.writeText(txt+' '+url).then(()=>{btn.textContent='Link copied!'},()=>{btn.textContent=url});
 }
-function startHosting(){
-  keepAwake();
-  mode='host';PIN=String(Math.floor(100000+Math.random()*900000));
+async function startHosting(){
+  keepAwake();mode='host';
   app.innerHTML='<p class="big">Opening a game room…</p>';live.textContent='Starting…';
-  if(!window.Peer){app.innerHTML='<p class="big">Couldn’t load the multiplayer library.</p><p class="muted">Check your internet connection and reload.</p>';return}
-  peer=new Peer(PFX+PIN,POPT);
-  const hto=setTimeout(()=>{if(!peer.open){app.innerHTML='<p class="big">Can’t reach the game server</p><p class="muted">Your network may be blocking it (error H1). Try switching between Wi‑Fi and mobile data, then reload.</p>'}},12000);
-  peer.on('open',()=>{clearTimeout(hto);live.textContent='Live · PIN '+PIN;renderHost()});
-  peer.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('open',()=>c.send({t:'state',st:hostState()}));
-    c.on('close',()=>{for(const [k,v] of conns)if(v===c){conns.delete(k);if(H.ph==='lobby'){H.pl.delete(k);bc();renderHost()}}})});
-  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();startHosting()}else live.textContent='Connection issue: '+e.type});
-  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  let idx=-1;
+  for(let i=0;i<BROKERS.length&&idx<0;i++){try{cli=await connectBroker(i);idx=i}catch(e){}}
+  if(idx<0){mode='player';app.innerHTML='<p class="big">Can’t reach the game server</p><p class="muted">Error H1. Check your internet, try switching between Wi‑Fi and mobile data, then reload.</p>';live.textContent='Not connected';return}
+  const first=idx===0?1+Math.floor(Math.random()*4):5+Math.floor(Math.random()*5);
+  PIN=String(first)+String(Math.floor(Math.random()*100000)).padStart(5,'0');T=TOP+PIN;
+  cli.subscribe(T+'/in',{qos:1});
+  cli.on('message',(t,buf)=>{if(t!==T+'/in')return;try{hostMsg(JSON.parse(buf.toString()))}catch(e){}});
+  cli.on('offline',()=>{live.textContent='Reconnecting…'});
+  cli.on('connect',()=>{live.textContent='Live · PIN '+PIN;cli.subscribe(T+'/in',{qos:1});bc()});
+  addEventListener('pagehide',()=>{try{cli.publish(T+'/state','',{retain:true})}catch(e){}});
+  live.textContent='Live · PIN '+PIN;renderHost();bc();
   setInterval(bc,2000);
 }
 function renderHost(){
@@ -261,21 +269,33 @@ function onState(st){
   const prev=P.st;P.st=st;
   if(newQ||!prev||prev.ph!==st.ph||st.ph==='lobby')renderPlayer();
 }
-function send(m){try{if(conn&&conn.open)conn.send(Object.assign({id:P.peer},m))}catch(e){}}
-let jerr='';
-function join(){
+function send(m,q){if(cli&&T)cli.publish(T+'/in',JSON.stringify(Object.assign({id:P.peer},m)),{qos:1})}
+let jerr='',joinTimer=null;
+async function join(){
   const v=(document.getElementById('nm').value||'').trim().slice(0,16);
   const pin=(document.getElementById('pn').value||'').replace(/\D/g,'');
   if(!v||pin.length!==6){jerr='Enter the 6-digit PIN and a nickname.';renderPlayer();return}
-  P.name=v;PIN=pin;try{localStorage.setItem('xt-name',v)}catch(e){}
-  if(!window.Peer){jerr='Couldn’t load the multiplayer library. Check your connection.';renderPlayer();return}
+  P.name=v;try{localStorage.setItem('xt-name',v)}catch(e){}
   jerr='';app.innerHTML='<p class="big">Joining…</p>';live.textContent='Connecting…';
-  const go=()=>{conn=peer.connect(PFX+PIN,{reliable:true});
-    const to=setTimeout(()=>{if(!P.joined){jerr='Found the game but couldn’t connect to the host (error P2). Your networks may block direct connections: try both phones on the same Wi‑Fi, or switch to mobile data.';live.textContent='Not connected';renderPlayer()}},9000);
-    conn.on('open',()=>{clearTimeout(to);P.joined=true;live.textContent='Live · PIN '+PIN;send({t:'join',n:P.name});renderPlayer()});
-    conn.on('data',m=>{if(m&&m.t==='state')onState(m.st);if(m&&m.t==='full'){P.full=true;app.innerHTML='<p class="verdict">Game is full</p>'}});
-    conn.on('close',()=>{live.textContent='Disconnected — rejoin with the same PIN';P.joined=false;renderPlayer()});};
-  if(peer&&!peer.destroyed&&peer.open)go();else{peer=new Peer(POPT);const pto=setTimeout(()=>{if(!peer.open){jerr='Can’t reach the game server (error P1). Try switching between Wi‑Fi and mobile data.';renderPlayer()}},12000);peer.on('open',()=>{clearTimeout(pto);go()});peer.on('error',e=>{if(!P.joined){jerr=e.type==='peer-unavailable'?'No game found with that PIN. Check the PIN and that the host screen is still open.':'Connection issue ('+e.type+').';renderPlayer()}})}
+  if(cli&&PIN!==pin){cli.end(true);cli=null}
+  PIN=pin;T=TOP+PIN;
+  if(!cli){try{cli=await connectBroker(brokerOf(pin))}catch(e){jerr=e==='lib'?'Couldn’t load the game files. Check your internet and reload.':'Can’t reach the game server (error P1). Try switching between Wi‑Fi and mobile data.';live.textContent='Not connected';renderPlayer();return}
+    cli.on('message',(t,buf)=>{if(t!==T+'/state')return;let st=null;try{st=JSON.parse(buf.toString())}catch(e){}
+      if(!st||!st.ts||Math.abs(Date.now()-st.ts)>120000)return;
+      if(!P.joined){P.joined=true;live.textContent='Live · PIN '+PIN}
+      onState(st)});
+    cli.on('offline',()=>{live.textContent='Reconnecting…'});
+    cli.on('connect',()=>{cli.subscribe(T+'/state');if(P.joined)send({t:'join',n:P.name})});}
+  cli.subscribe(T+'/state');
+  send({t:'join',n:P.name});
+  let tries=0;clearInterval(joinTimer);
+  joinTimer=setInterval(()=>{tries++;
+    const inList=P.st&&Array.isArray(P.st.pl)&&P.st.pl.some(r=>r[0]===P.peer);
+    if(inList){clearInterval(joinTimer);return}
+    if(P.st&&P.st.full){clearInterval(joinTimer);return}
+    send({t:'join',n:P.name});
+    if(tries>=5&&!P.joined){clearInterval(joinTimer);jerr='No game found with PIN '+PIN+'. Check the PIN and that the host screen is still open.';live.textContent='Not connected';renderPlayer()}
+  },2000);
 }
 function pick(i){
   if(P.picked!==null||!P.st)return;P.picked=i;P.pickedQi=P.st.qi;
@@ -334,6 +354,7 @@ function soloDone(i){
 
 function render(){if(mode==='host')renderHost();else{mode='player';renderPlayer()}}
 live.textContent=hashPin?'PIN '+hashPin:'Ready';
+document.getElementById('ver').textContent='v3';
 render();
 }
 </script>
