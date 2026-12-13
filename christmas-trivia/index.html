@@ -71,6 +71,7 @@ main{max-width:1240px;margin:0 auto;padding:20px 16px 48px}
 .pod div:nth-child(1){height:150px;background:#c9d3d6}.pod div:nth-child(2){height:200px}.pod div:nth-child(3){height:110px;background:#d99a63}
 input[type=text]{width:100%;max-width:420px;min-height:52px;border-radius:12px;border:2px solid #ffffff40;background:var(--bg2);color:var(--ink);padding:10px 16px;font-size:20px;text-align:center}
 select{min-height:48px;border-radius:12px;background:var(--bg2);color:var(--ink);border:2px solid #ffffff40;padding:8px 12px}
+.top{background:var(--bg2);border-radius:14px;padding:14px 16px;margin:16px auto 0;max-width:520px;text-align:start}.tr{display:flex;gap:10px;align-items:center;padding:4px 0;font-weight:600;font-size:clamp(16px,2.4vw,20px)}.tr span:last-child{margin-inline-start:auto;color:var(--gold);font-variant-numeric:tabular-nums}.tr.me span:nth-child(2){text-decoration:underline}
 .verdict{font-size:clamp(34px,7vw,60px);font-weight:700}
 .note{font-size:14px;color:var(--dim);margin-top:18px}
 @media(max-width:600px){.tiles{gap:8px}.tile{min-height:72px;padding:12px;gap:10px}.tile svg{width:26px;height:26px}.tile .n{font-size:22px}.row.sp>button{flex:1 1 100%}#qr{padding:8px}main{padding:14px 10px 32px}.chip{padding:6px 12px;font-size:15px}}
@@ -124,7 +125,7 @@ const pts=(t,d)=>Math.round(1000*(1-Math.min(t,d)/d/2));
 document.getElementById('bulbs').innerHTML=Array.from({length:16},(_,i)=>{const x=12+i*25,y=4+14*Math.abs(Math.sin((x/50)*Math.PI))*0.9;const c=['#f2c14e','#ffffff','#4fc1c6','#f2c14e'][i%4];return `<circle cx="${x}" cy="${y+4}" r="4.5" fill="${c}"/>`}).join('');
 
 let mode='menu',ticker=null,cli=null,PIN='',T='';
-const H={ph:'lobby',qi:-1,qStart:0,dur:20000,pl:new Map(),ans:new Map(),res:{},cnt:[0,0,0,0]};
+const H={ph:'lobby',qi:-1,qStart:0,dur:20000,pl:new Map(),ans:new Map(),res:{},cnt:[0,0,0,0],top:[]};
 const P={name:'',peer:null,st:null,deadline:0,picked:null,joined:false,pickedQi:-1};
 const S={qi:0,score:0,picked:null,deadline:0};
 const BROKERS=window.__BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
@@ -139,6 +140,10 @@ const brokerOf=pin=>(+pin[0]>=5?1:0);
 try{P.name=localStorage.getItem('xt-name')||''}catch(e){}
 try{P.peer=sessionStorage.getItem('xt-id')||Math.random().toString(36).slice(2,12);sessionStorage.setItem('xt-id',P.peer)}catch(e){P.peer=Math.random().toString(36).slice(2,12)}
 const hashPin=(location.hash.match(/\d{6}/)||[''])[0];
+function topHTML(top,me){
+  if(!top||!top.length)return '<div class="top"><p class="muted" style="margin:0">Nobody got this one right!</p></div>';
+  return `<div class="top"><p style="margin:0 0 6px;font-weight:700;color:var(--gold)">⭐ Top this round</p>${top.map((t,i)=>`<div class="tr${t[0]===me?' me':''}"><b>${['🥇','🥈','🥉'][i]}</b><span>${esc(t[1])}</span><span>+${t[2]}</span></div>`).join('')}</div>`;
+}
 function clearTick(){if(ticker){clearInterval(ticker);ticker=null}}
 function timerHTML(){return `<div class="row sp"><span class="muted" id="qn"></span><span class="timer" id="tm">–</span></div><div class="bar"><i id="tb" style="width:100%"></i></div>`}
 function setTimer(left,dur){const tm=document.getElementById('tm'),tb=document.getElementById('tb');if(tm)tm.textContent=Math.ceil(Math.max(0,left)/1000);if(tb)tb.style.width=Math.max(0,left/dur*100)+'%'}
@@ -148,7 +153,7 @@ function hostState(){
   const left=H.ph==='question'?Math.max(0,H.dur-(Date.now()-H.qStart)):0;
   const showRes=H.ph!=='question'&&H.ph!=='lobby';
   return {ph:H.ph,qi:H.qi,left,dur:H.dur,n:Q.length,full:H.pl.size>=MAX,
-    pl:ranked().map(([p,v])=>[p,v.n,v.s]),cnt:showRes?H.cnt:null,res:showRes?H.res:null};
+    pl:ranked().map(([p,v])=>[p,v.n,v.s]),cnt:showRes?H.cnt:null,res:showRes?H.res:null,top:showRes?H.top:null};
 }
 function bc(){if(mode!=='host'||!cli)return;const st=hostState();st.ts=Date.now();cli.publish(T+'/state',JSON.stringify(st),{retain:true,qos:0})}
 function startQ(i){
@@ -161,6 +166,7 @@ function reveal(){
   for(const [p,v] of H.pl){const a=H.ans.get(p);let ok=0,g=0;
     if(a){H.cnt[a.c]++;if(a.c===c){ok=1;g=pts(a.t,H.dur)}}
     v.s+=g;H.res[p]=[ok,g,a?1:0];}
+  H.top=Object.entries(H.res).filter(([p,r])=>r[1]>0).sort((a,b)=>b[1][1]-a[1][1]).slice(0,3).map(([p,r])=>[p,H.pl.get(p).n,r[1]]);
   H.ph='reveal';bc();renderHost();
 }
 function nextStep(){
@@ -241,12 +247,12 @@ function renderHost(){
     const tot=Math.max(1,H.cnt.reduce((a,b)=>a+b,0));
     app.innerHTML=`<p class="muted" style="text-align:start">Question ${H.qi+1} of ${Q.length}</p><p class="q">${esc(q[0])}</p>
     <div class="tiles">${q[1].map((t,i)=>`<div class="tile ${i===q[2]?'ok':'dim'}" style="background:${COL[i]}">${svg(i)}<span>${esc(t)}</span><span class="n">${H.cnt[i]}</span></div>`).join('')}</div>
-    <div class="row sp" style="margin-top:16px"><span class="muted">${H.cnt[q[2]]} of ${H.pl.size} got it right</span><button class="gold" id="nx">${H.qi+1>=Q.length?'Final results':'Leaderboard'}</button></div>`;
+    ${topHTML(H.top)}<div class="row sp" style="margin-top:16px"><span class="muted">${H.cnt[q[2]]} of ${H.pl.size} got it right</span><button class="gold" id="nx">${H.qi+1>=Q.length?'Final results':'Leaderboard'}</button></div>`;
     document.getElementById('nx').onclick=nextStep;return;
   }
   if(H.ph==='board'){
     const r=ranked().slice(0,5);
-    app.innerHTML=`<h2 class="big">Leaderboard</h2><ol class="lb">${r.map(([p,v],i)=>`<li><b>${i+1}</b>${esc(v.n)}<span>${v.s}</span></li>`).join('')}</ol>
+    app.innerHTML=`<h2 class="big">Leaderboard</h2>${topHTML(H.top)}<ol class="lb">${r.map(([p,v],i)=>`<li><b>${i+1}</b>${esc(v.n)}<span>${v.s}</span></li>`).join('')}</ol>
     <button class="gold" id="nx">Next question (${H.qi+2} of ${Q.length})</button>`;
     document.getElementById('nx').onclick=nextStep;return;
   }
@@ -334,7 +340,7 @@ function renderPlayer(){
   const q=Q[st.qi];
   app.innerHTML=`<p class="verdict" style="color:${r&&r[0]?'var(--gold)':'#ffb3bd'}">${!r||!r[2]?'Time’s up!':r[0]?'Correct!':'Not quite'}</p>
   ${r&&r[0]?`<p style="font-size:26px;font-weight:700">+${r[1]} points</p>`:`<p class="muted">Answer: ${esc(q?q[1][q[2]]:'')}</p>`}
-  ${me?`<p style="font-size:20px">You're in place <b>#${ri+1}</b> with ${me[2]} points</p>`:''}`;
+  ${me?`<p style="font-size:20px">You're in place <b>#${ri+1}</b> with ${me[2]} points</p>`:''}${topHTML(st.top,P.peer)}`;
 }
 
 /* ---------- SOLO ---------- */
@@ -354,7 +360,7 @@ function soloDone(i){
 
 function render(){if(mode==='host')renderHost();else{mode='player';renderPlayer()}}
 live.textContent=hashPin?'PIN '+hashPin:'Ready';
-document.getElementById('ver').textContent='v3';
+document.getElementById('ver').textContent='v4';
 render();
 }
 </script>
