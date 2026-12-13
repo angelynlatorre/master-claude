@@ -83,36 +83,21 @@ select{min-height:48px;border-radius:12px;background:var(--bg2);color:var(--ink)
 <script>
 {
 const Q=[
-["Which country started the tradition of the decorated Christmas tree?",["Germany","Italy","Canada","Brazil"],0],
-["In \"A Christmas Carol\", what is Scrooge's first name?",["Ebenezer","Jacob","Bob","Fezziwig"],0],
-["How many reindeer pull Santa's sleigh in the classic poem, not counting Rudolph?",["6","8","9","12"],1],
-["Which reindeer is famous for a shiny red nose?",["Comet","Blitzen","Rudolph","Vixen"],2],
-["Under which plant do people traditionally kiss at Christmas?",["Holly","Ivy","Mistletoe","Pine"],2],
-["What is the star-shaped Filipino Christmas lantern called?",["Parol","Belen","Sampaguita","Banig"],0],
-["Simbang Gabi is a series of how many dawn Masses?",["7","9","12","3"],1],
-["When is Noche Buena celebrated?",["December 1","Christmas Eve","New Year's Eve","January 6"],1],
-["What is the name of the Grinch's dog?",["Max","Spot","Rex","Buddy"],0],
-["In \"Home Alone\", where is the McCallister family flying to?",["London","Rome","Paris","New York"],2],
-["Which red-leafed plant from Mexico is a Christmas favourite?",["Tulip","Poinsettia","Orchid","Hibiscus"],1],
-["What is the name of the talking snowman in Frozen?",["Sven","Olaf","Kristoff","Hans"],1],
-["What does \"Feliz Navidad\" mean?",["Happy New Year","Merry Christmas","Silent Night","Good evening"],1],
-["Santa Claus is based on which saint?",["Saint Patrick","Saint Valentine","Saint Nicholas","Saint George"],2],
-["In \"The Twelve Days of Christmas\", what is given on the first day?",["Two turtle doves","A partridge in a pear tree","Five gold rings","Three French hens"],1],
-["Which Christmas candy is shaped like a shepherd's crook?",["Lollipop","Gumdrop","Candy cane","Toffee"],2],
-["The Three Wise Men brought gold, frankincense and…",["Silver","Myrrh","Honey","Pearls"],1],
-["Which country gives London a Christmas tree for Trafalgar Square every year?",["Norway","Sweden","Finland","Denmark"],0],
-["What colour are holly berries?",["White","Blue","Red","Purple"],2],
-["Which creamy holiday drink is made with eggs, milk and sugar?",["Mulled wine","Eggnog","Cider","Cocoa"],1],
-["According to the Bible, in which town was Jesus born?",["Nazareth","Jerusalem","Bethlehem","Galilee"],2],
-["Where is Santa's workshop traditionally said to be?",["South Pole","North Pole","Lapland","Greenland"],1],
-["Boxing Day falls on which date?",["December 24","December 26","December 31","January 1"],1],
-["\"Jingle Bells\" was originally written for which holiday?",["Halloween","Easter","Thanksgiving","New Year"],2],
-["Which Christmas song is the best-selling single of all time?",["Jingle Bell Rock","Last Christmas","White Christmas","Silent Night"],2],
-["In Japan, which fast-food meal is a popular Christmas tradition?",["Pizza","KFC fried chicken","Burgers","Ramen"],1],
-["Bibingka is mainly made from which flour?",["Wheat","Corn","Rice","Cassava"],2],
-["In the Philippines, which month kicks off the Christmas season?",["September","October","November","December"],0],
-["How many points does a snowflake naturally have?",["4","5","6","8"],2],
-["Which of these is NOT one of Santa's reindeer?",["Dasher","Prancer","Rover","Cupid"],2]
+["Ano ang tawag sa hugis-bituing palamuti na isinasabit tuwing Pasko?",["Parol","Belen","Banderitas","Sampaguita"],0],
+["Ilang madaling-araw na misa ang bumubuo sa Simbang Gabi?",["7","9","12","5"],1],
+["Sa anong petsa nagsisimula ang Simbang Gabi?",["Disyembre 1","Disyembre 16","Disyembre 24","Nobyembre 30"],1],
+["Ano ang Noche Buena?",["Misa sa umaga ng Pasko","Handaan sa bisperas ng Pasko","Regalo sa inaanak","Awiting pamasko"],1],
+["Ano ang pangunahing sangkap ng bibingka?",["Harina ng trigo","Galapong o giniling na bigas","Mais","Kamoteng kahoy"],1],
+["Anong kulay-ubeng kakanin ang niluluto sa bumbong ng kawayan?",["Suman","Kutsinta","Puto bumbong","Palitaw"],2],
+["Aling lungsod ang tinaguriang \"Christmas Capital of the Philippines\" dahil sa Giant Lantern Festival?",["Lungsod ng Davao","Lungsod ng Cebu","San Fernando, Pampanga","Lungsod ng Baguio"],2],
+["Ano ang tawag sa pag-awit ng mga pamaskong kanta sa bahay-bahay?",["Pangangaroling","Pagsisimba","Pamamanhikan","Pagdiriwang"],0],
+["Kanino karaniwang humihingi ng aguinaldo ang mga bata tuwing Pasko?",["Sa guro","Sa ninong at ninang","Sa kapitbahay lang","Sa pari"],1],
+["Ano ang ibig sabihin ng \"Maligayang Pasko\"?",["Happy New Year","Merry Christmas","Silent Night","Good morning"],1],
+["Saang bayan ipinanganak si Hesus ayon sa Bibliya?",["Nazaret","Herusalem","Betlehem","Galilea"],2],
+["Ano ang tawag sa tanawin ng sabsaban kung saan isinilang si Hesus?",["Parol","Belen","Altar","Krus"],1],
+["Tradisyonal na ipinagdiriwang ang Pista ng Tatlong Hari sa anong petsa?",["Disyembre 25","Enero 1","Enero 6","Pebrero 2"],2],
+["Anong hugis-bolang keso ang sikat sa hapag tuwing Noche Buena?",["Kesong puti","Queso de bola","Cheddar","Mozzarella"],1],
+["Sa anong buwan nagsisimula ang panahon ng Pasko sa Pilipinas?",["Setyembre","Oktubre","Nobyembre","Disyembre"],0]
 ];
 const SH=['<path d="M12 2 23 21H1z"/>','<path d="M12 1 23 12 12 23 1 12z"/>','<circle cx="12" cy="12" r="11"/>','<rect x="2" y="2" width="20" height="20" rx="2"/>'];
 const COL=['var(--c0)','var(--c1)','var(--c2)','var(--c3)'];
@@ -360,7 +345,7 @@ function soloDone(i){
 
 function render(){if(mode==='host')renderHost();else{mode='player';renderPlayer()}}
 live.textContent=hashPin?'PIN '+hashPin:'Ready';
-document.getElementById('ver').textContent='v4';
+document.getElementById('ver').textContent='v5';
 render();
 }
 </script>
