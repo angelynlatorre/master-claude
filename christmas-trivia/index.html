@@ -129,6 +129,7 @@ const H={ph:'lobby',qi:-1,qStart:0,dur:20000,pl:new Map(),ans:new Map(),res:{},c
 const P={name:'',peer:null,st:null,deadline:0,picked:null,joined:false,pickedQi:-1};
 const S={qi:0,score:0,picked:null,deadline:0};
 const PFX='xmas-trivia-ang-';
+const POPT={debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}]}};
 try{P.name=localStorage.getItem('xt-name')||''}catch(e){}
 try{P.peer=sessionStorage.getItem('xt-id')||Math.random().toString(36).slice(2,12);sessionStorage.setItem('xt-id',P.peer)}catch(e){P.peer=Math.random().toString(36).slice(2,12)}
 const hashPin=(location.hash.match(/\d{6}/)||[''])[0];
@@ -188,8 +189,9 @@ function startHosting(){
   mode='host';PIN=String(Math.floor(100000+Math.random()*900000));
   app.innerHTML='<p class="big">Opening a game room…</p>';live.textContent='Starting…';
   if(!window.Peer){app.innerHTML='<p class="big">Couldn’t load the multiplayer library.</p><p class="muted">Check your internet connection and reload.</p>';return}
-  peer=new Peer(PFX+PIN);
-  peer.on('open',()=>{live.textContent='Live · PIN '+PIN;renderHost()});
+  peer=new Peer(PFX+PIN,POPT);
+  const hto=setTimeout(()=>{if(!peer.open){app.innerHTML='<p class="big">Can’t reach the game server</p><p class="muted">Your network may be blocking it (error H1). Try switching between Wi‑Fi and mobile data, then reload.</p>'}},12000);
+  peer.on('open',()=>{clearTimeout(hto);live.textContent='Live · PIN '+PIN;renderHost()});
   peer.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('open',()=>c.send({t:'state',st:hostState()}));
     c.on('close',()=>{for(const [k,v] of conns)if(v===c){conns.delete(k);if(H.ph==='lobby'){H.pl.delete(k);bc();renderHost()}}})});
   peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();startHosting()}else live.textContent='Connection issue: '+e.type});
@@ -269,11 +271,11 @@ function join(){
   if(!window.Peer){jerr='Couldn’t load the multiplayer library. Check your connection.';renderPlayer();return}
   jerr='';app.innerHTML='<p class="big">Joining…</p>';live.textContent='Connecting…';
   const go=()=>{conn=peer.connect(PFX+PIN,{reliable:true});
-    const to=setTimeout(()=>{if(!P.joined){jerr='No game found with that PIN. Check it and try again.';live.textContent='Not connected';renderPlayer()}},9000);
+    const to=setTimeout(()=>{if(!P.joined){jerr='Found the game but couldn’t connect to the host (error P2). Your networks may block direct connections: try both phones on the same Wi‑Fi, or switch to mobile data.';live.textContent='Not connected';renderPlayer()}},9000);
     conn.on('open',()=>{clearTimeout(to);P.joined=true;live.textContent='Live · PIN '+PIN;send({t:'join',n:P.name});renderPlayer()});
     conn.on('data',m=>{if(m&&m.t==='state')onState(m.st);if(m&&m.t==='full'){P.full=true;app.innerHTML='<p class="verdict">Game is full</p>'}});
     conn.on('close',()=>{live.textContent='Disconnected — rejoin with the same PIN';P.joined=false;renderPlayer()});};
-  if(peer&&!peer.destroyed&&peer.open)go();else{peer=new Peer();peer.on('open',go);peer.on('error',e=>{if(!P.joined){jerr=e.type==='peer-unavailable'?'No game found with that PIN.':'Connection issue: '+e.type;renderPlayer()}})}
+  if(peer&&!peer.destroyed&&peer.open)go();else{peer=new Peer(POPT);const pto=setTimeout(()=>{if(!peer.open){jerr='Can’t reach the game server (error P1). Try switching between Wi‑Fi and mobile data.';renderPlayer()}},12000);peer.on('open',()=>{clearTimeout(pto);go()});peer.on('error',e=>{if(!P.joined){jerr=e.type==='peer-unavailable'?'No game found with that PIN. Check the PIN and that the host screen is still open.':'Connection issue ('+e.type+').';renderPlayer()}})}
 }
 function pick(i){
   if(P.picked!==null||!P.st)return;P.picked=i;P.pickedQi=P.st.qi;
